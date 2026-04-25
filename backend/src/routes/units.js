@@ -1,0 +1,10 @@
+const router = require('express').Router();
+const { v4: uuid } = require('uuid');
+const { ScanCommand, GetCommand, PutCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
+const { docClient, tables } = require('../db/dynamo');
+const { authenticate, authorize } = require('../middleware/auth');
+router.get('/space/:spaceId/public', async (req,res)=>{ const r=await docClient.send(new ScanCommand({TableName:tables.units,FilterExpression:'spaceId = :s',ExpressionAttributeValues:{':s':req.params.spaceId}})); res.json(r.Items||[]); });
+router.use(authenticate);
+router.post('/', authorize('customer'), async (req,res)=>{ const {spaceId,number,type='unit',price=0,floor=1,status='available',x=10,y=10,w=12,h=10}=req.body; if(!spaceId||!number) return res.status(400).json({error:'spaceId and number required'}); const item={id:uuid(),spaceId,number,type,price:Number(price),floor,status,x,y,w,h,createdAt:new Date().toISOString()}; await docClient.send(new PutCommand({TableName:tables.units,Item:item})); res.status(201).json(item); });
+router.patch('/:id', authorize('customer'), async (req,res)=>{ const allowed=['number','type','price','floor','status','x','y','w','h']; const names={},vals={}; let sets=[]; allowed.forEach(k=>{if(req.body[k]!==undefined){names['#'+k]=k;vals[':'+k]=req.body[k];sets.push(`#${k}=:${k}`)}}); if(!sets.length)return res.status(400).json({error:'Nothing to update'}); const r=await docClient.send(new UpdateCommand({TableName:tables.units,Key:{id:req.params.id},UpdateExpression:'SET '+sets.join(', '),ExpressionAttributeNames:names,ExpressionAttributeValues:vals,ReturnValues:'ALL_NEW'})); res.json(r.Attributes); });
+module.exports=router;

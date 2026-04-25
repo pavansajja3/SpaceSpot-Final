@@ -1,0 +1,10 @@
+const router = require('express').Router();
+const { v4: uuid } = require('uuid');
+const { PutCommand, ScanCommand, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
+const { docClient, tables } = require('../db/dynamo');
+const { authenticate, authorize } = require('../middleware/auth');
+router.use(authenticate);
+router.post('/', authorize('tenant'), async (req,res)=>{ const {unitId,spaceId,fromDate,toDate,total=0}=req.body; if(!unitId||!spaceId||!fromDate||!toDate) return res.status(400).json({error:'unitId, spaceId, fromDate, toDate required'}); const item={id:uuid(),unitId,spaceId,tenantEmail:req.user.email,fromDate,toDate,total:Number(total),status:'pending',paymentStatus:'unpaid',createdAt:new Date().toISOString()}; await docClient.send(new PutCommand({TableName:tables.bookings,Item:item})); res.status(201).json(item); });
+router.get('/', async (req,res)=>{ const r=await docClient.send(new ScanCommand({TableName:tables.bookings})); let items=r.Items||[]; if(req.user.role==='tenant') items=items.filter(b=>b.tenantEmail===req.user.email); res.json(items); });
+router.patch('/:id/status', authorize('customer','superowner'), async (req,res)=>{ const status=req.body.status; if(!['pending','approved','rejected','cancelled'].includes(status)) return res.status(400).json({error:'Invalid status'}); const r=await docClient.send(new UpdateCommand({TableName:tables.bookings,Key:{id:req.params.id},UpdateExpression:'SET #s=:s',ExpressionAttributeNames:{'#s':'status'},ExpressionAttributeValues:{':s':status},ReturnValues:'ALL_NEW'})); res.json(r.Attributes); });
+module.exports=router;

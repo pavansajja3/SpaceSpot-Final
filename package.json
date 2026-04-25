@@ -1,0 +1,1 @@
+{"name":"spacespot-aws-ready","version":"3.0.0","scripts":{"install-all":"cd backend && npm install && cd ../frontend && npm install","build":"cd frontend && npm run build","start":"cd backend && npm start","seed":"cd backend && npm run create-tables && npm run seed"}}
